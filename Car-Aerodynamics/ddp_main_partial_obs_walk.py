@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 import numpy as np
 
-from torch_geometric.data import Data, Dataset
+from torch_geometric.data import Data
 
 import torch.distributed as dist
 
@@ -17,19 +17,32 @@ from model_dict import get_model, count_params
 import re, math
 
 
+def load_weights(path, map_location):
+    try:
+        return torch.load(path, map_location=map_location, weights_only=True)
+    except TypeError:
+        return torch.load(path, map_location=map_location)
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--data_dir')
 parser.add_argument('--train_data_num', default=75, type=int)
 parser.add_argument('--cfd_model')
 parser.add_argument('--base_model_path')
-parser.add_argument('--lr', default=0.001, type=float)
-parser.add_argument('--batch_size', default=1, type=float)
-parser.add_argument('--nb_epochs', default=201, type=int)
+parser.add_argument('--lr', default=0.0025, type=float)
+parser.add_argument('--batch_size', default=1, type=int)
+parser.add_argument('--nb_epochs', default=3, type=int)
 parser.add_argument('--save_freq', default=1, type=int)
 
 
 parser.add_argument('--sensor_num', default=30, type=int)
 parser.add_argument('--seed', default=1, type=int)
+parser.add_argument('--projection_k', default=16, type=int)
+parser.add_argument('--projection_interval', default=1, type=int)
+parser.add_argument('--projection_blend', default=0.5, type=float)
+parser.add_argument('--sensor_lr', default=None, type=float)
+parser.add_argument('--run_tag', default='tangent_plane_final', type=str)
+parser.add_argument('--checkpoint_dir', default=None, type=str)
 
 args = parser.parse_args()
 print(args)
@@ -37,7 +50,7 @@ print(args)
 
 ip = os.environ.get("MASTER_ADDR", "127.0.0.1")
 port = os.environ.get("MASTER_PORT", "64209")
-hosts = int(os.environ.get("WORLD_SIZE", "8"))  # number of nodes
+hosts = int(os.environ.get("WORLD_SIZE", "1"))  # number of processes
 rank = int(os.environ.get("RANK", "0"))  # node id
 local_rank = int(os.environ.get("LOCAL_RANK", "0"))
 gpus = torch.cuda.device_count()  # gpus per node
@@ -48,7 +61,19 @@ dist.init_process_group(backend="nccl", init_method=f"tcp://{ip}:{port}", world_
                         rank=rank)
 torch.cuda.set_device(local_rank)
 
-hparams = {'lr': args.lr, 'batch_size': args.batch_size, 'nb_epochs': args.nb_epochs, 'seed': args.seed, 'sensor_num': args.sensor_num, 'save_freq': args.save_freq}
+hparams = {
+    'lr': args.lr,
+    'batch_size': args.batch_size,
+    'nb_epochs': args.nb_epochs,
+    'seed': args.seed,
+    'sensor_num': args.sensor_num,
+    'save_freq': args.save_freq,
+    'projection_k': args.projection_k,
+    'projection_interval': args.projection_interval,
+    'projection_blend': args.projection_blend,
+    'sensor_lr': args.sensor_lr if args.sensor_lr is not None else args.lr,
+    'run_tag': args.run_tag,
+}
 print(hparams)
 
 device = torch.device("cuda", local_rank)
@@ -69,8 +94,8 @@ base_path = args.data_dir
 
 for index in range(1, args.train_data_num+1):
     
-    press_path = base_path + 'pressure_files/' + f'case_{index}_p_car_patch.raw'
-    velocity_path = base_path + 'velocity_files/' + f'case_{index}_initialConditions'
+    press_path = os.path.join(base_path, 'pressure_files', f'case_{index}_p_car_patch.raw')
+    velocity_path = os.path.join(base_path, 'velocity_files', f'case_{index}_initialConditions')
     
     arr = np.loadtxt(press_path,         
                     comments='#',     
@@ -121,16 +146,25 @@ coef_norm = None
 
 
 
-path = f'checkpoints/{args.cfd_model}/{args.nb_epochs}_epochs'
+path = args.checkpoint_dir or f'checkpoints/{args.cfd_model}/{args.nb_epochs}_epochs'
 print(path)
 
 
 ckpt_path = args.base_model_path
 
 
-model.load_state_dict(torch.load(ckpt_path, map_location=device))
+model.load_state_dict(load_weights(ckpt_path, map_location=device))
 
-model=torch.nn.parallel.DistributedDataParallel(model)
+for param in model.parameters():
+    param.requires_grad_(False)
+
+torch.manual_seed(args.seed)
+pos = train_ds.get(0).pos
+random_indices = torch.randperm(pos.shape[0])[:args.sensor_num]
+xyz = pos[random_indices].clone().detach().to(device=device, dtype=torch.float32)
+model.xyz_sens = torch.nn.Parameter(xyz, requires_grad=True)
+
+model = torch.nn.parallel.DistributedDataParallel(model)
 
 
 if not os.path.exists(path):

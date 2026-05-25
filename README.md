@@ -2,9 +2,11 @@
 
 PhySense: Sensor Placement Optimization for Accurate Physics Sensing [[Paper]](https://arxiv.org/pdf/2505.18190)
 
+Related work note: We acknowledge [Journey over Destination: Dynamic Sensor Placement Enhances Generalization](https://doi.org/10.1088/2632-2153/ad4e06) as relevant prior work on differentiable/dynamic sensor placement for sparse field reconstruction, which was inadvertently omitted from the initial version.
+
 
 Physics sensing plays a central role in many scientific and engineering domains, which inherently involves two coupled tasks: reconstructing dense physical fields from sparse observations and optimizing scattered sensor placements to observe maximum information. While deep learning has made rapid advances in sparse-data
-reconstruction, **existing methods generally omit optimization of sensor placements, leaving the mutual enhancement between reconstruction and placement on the shelf**. To change this suboptimal practice, we propose PhySense with the following features:
+reconstruction, **many existing reconstruction methods still omit explicit optimization of sensor placements, leaving the mutual enhancement between reconstruction and placement on the shelf**. To change this suboptimal practice, we propose PhySense with the following features:
 
 - PhySense is a **synergistic two-stage framework for accurate physics sensing**, which integrates a flow-based generative reconstruction model with a sensor placement optimization strategy through **projected gradient descent to respect spatial constraints**.
 
@@ -124,4 +126,3 @@ https://github.com/OrchardLANL/Senseiver
 https://github.com/ermongroup/ddim
 
 https://github.com/gnobitab/RectifiedFlow
-

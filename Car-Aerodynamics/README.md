@@ -1,5 +1,7 @@
 # PhySense for Car Aerodynamics
 
+Related work note: We acknowledge [Journey over Destination: Dynamic Sensor Placement Enhances Generalization](https://doi.org/10.1088/2632-2153/ad4e06) as relevant prior work on differentiable/dynamic sensor placement for sparse field reconstruction, which was inadvertently omitted from the initial version.
+
 We test [PhySense](https://arxiv.org/pdf/2505.18190) on practical 3D irregular meshes. The car design task requires the model to reconstruct the surface pressure under different driving velocities and yaw angles.
 
 <p align="center">
@@ -43,6 +45,17 @@ bash scripts/ddp_physense_flow_partial.sh # to train a base model
 bash scripts/ddp_physense_flow_partial_walk.sh # to train an optimized model given a base model
 ```
 
+The optimized sensor placement is trained with a local tangent-plane projected update on the car surface. For each sensor, we estimate a local tangent plane from nearby surface points and project the sensor update back to this local surface approximation.
+
+You can override local paths and GPU selection through environment variables:
+
+```bash
+DATA_DIR=/path/to/physense_car_data/ \
+BASE_MODEL_PATH=/path/to/physense_transolver_car_base.pth \
+CUDA_VISIBLE_DEVICES=0 \
+bash scripts/ddp_physense_flow_partial_walk.sh
+```
+
 **We provide our trained base model and our optimized model of different sensor numbers** in this link: https://drive.google.com/drive/folders/1kODTzH5n_njQ7lgL-2i2aXbt33UjGKk9?usp=sharing
 
 
@@ -52,7 +65,7 @@ bash scripts/ddp_physense_flow_partial_eval.sh # to evaluate a base model under 
 bash scripts/ddp_physense_flow_partial_eval_walk.sh # to evaluate the optimized model under optimized sensor placement
 ```
 
-Note: You need to change the arguments `--data_dir` and `--base_model_path` to your own path.
+Note: You need to set `DATA_DIR`, `BASE_MODEL_PATH` for training, and `MODEL_PATH` for evaluation when using the provided scripts.
 
 4. Develop your own model. Here are the instructions:
 
